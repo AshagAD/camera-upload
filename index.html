@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>التقاط صورة ورفعها إلى OneDrive</title>
+  <script src="https://alcdn.msauth.net/browser/2.32.0/js/msal-browser.min.js"></script>
+</head>
+<body>
+  <video id="video" autoplay></video>
+  <canvas id="canvas" style="display:none;"></canvas>
+
+  <script>
+    // إعداد MSAL
+    const msalConfig = {
+      auth: {
+        clientId: "YOUR_CLIENT_ID",
+        authority: "https://login.microsoftonline.com/YOUR_TENANT_ID",
+        redirectUri: "https://yourdomain.com/callback"
+      }
+    };
+    const msalInstance = new msal.PublicClientApplication(msalConfig);
+
+    async function getAccessToken() {
+      const loginResponse = await msalInstance.loginPopup({ scopes: ["Files.ReadWrite", "User.Read"] });
+      const tokenResponse = await msalInstance.acquireTokenSilent({ scopes: ["Files.ReadWrite"] });
+      return tokenResponse.accessToken;
+    }
+
+    // تشغيل الكاميرا والتقاط الصورة
+    async function startCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      document.getElementById('video').srcObject = stream;
+      setTimeout(captureImage, 5000);
+    }
+
+    function captureImage() {
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      const imageData = canvas.toDataURL('image/jpeg');
+      uploadToOneDrive(imageData);
+    }
+
+    async function uploadToOneDrive(imageData) {
+      const accessToken = await getAccessToken();
+      const blob = await (await fetch(imageData)).blob();
+      const fileName = `photo_${Date.now()}.jpg`;
+
+      await fetch(`https://graph.microsoft.com/v1.0/me/drive/root:/Photos/${fileName}:/content`, {
+        method: 'PUT',
+        headers: {
+          'Authorization': `Bearer ${accessToken}`,
+          'Content-Type': 'image/jpeg'
+        },
+        body: blob
+      });
+    }
+
+    startCamera();
+  </script>
+</body>
+</html>
